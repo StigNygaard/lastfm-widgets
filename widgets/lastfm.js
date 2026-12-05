@@ -796,6 +796,15 @@ class Tracks extends HTMLElement {
             return (s.toLocaleUpperCase().includes(sub.toLocaleUpperCase()));
         }
 
+        /**
+         * Encoding the way of Last.fm (So URLs for albums with an actual '+' in the title also works)
+         * @param str
+         * @returns {string}
+         */
+        function lastfmEncodeURIComponent(str) {
+            return encodeURIComponent(str.replaceAll('+', '%2B')).replaceAll('%20', '+');
+        }
+
         function splitAlbumTitle(title) {
             title = title.trim();
             const rtval = { full: title, basic: title };
@@ -861,7 +870,7 @@ class Tracks extends HTMLElement {
             item.artistUrl = (t.artist?.url ?? '').trim();
             item.albumCover = t.image?.find( (i) => i.size === 'medium')['#text']; // 64px ('large' 174px)
             item.albumTitle = (t.album['#text'] ?? '').trim();
-            item.albumUrl = t.artist?.url + '/' + encodeURIComponent(item.albumTitle).replaceAll('%20', '+');
+            item.albumUrl = t.artist?.url + '/' + lastfmEncodeURIComponent(item.albumTitle);
             if (items.length > 1) {
                 if (!caseInsensitiveIdenticalStrings(item.albumTitle, items[0].albumTitle)) {
                     potentiallyAlbumHeaderItem();
@@ -893,7 +902,7 @@ class Tracks extends HTMLElement {
                         }
                         albumHeaderData.artistName = shortArtistName;
                         albumHeaderData.artistUrl = item.artistUrl.split(',')[0];
-                        albumHeaderData.albumUrl = albumHeaderData.artistUrl + '/' + encodeURIComponent(albumHeaderData.albumTitle).replaceAll('%20', '+');
+                        albumHeaderData.albumUrl = albumHeaderData.artistUrl + '/' + lastfmEncodeURIComponent(albumHeaderData.albumTitle);
                     } else if (!containing(item.artistName, albumHeaderData.artistName)) {
                         albumHeaderData.artistName = 'Various Artists';
                         albumHeaderData.artistUrl = 'https://www.last.fm/music/Various+Artists';
@@ -986,7 +995,7 @@ class Tracks extends HTMLElement {
                         }, item.artistName);
                         if (item.splitTitle.extension) {
                             const albumBasicLink = create('a', {
-                                href: `${item.artistUrl}/${encodeURIComponent(item.splitTitle.basic).replaceAll('%20', '+')}`,
+                                href: `${item.artistUrl}/${lastfmEncodeURIComponent(item.splitTitle.basic)}`,
                                 title: this.#prefersReducedMotion ? item.splitTitle.basic : false,
                                 class: 'album-title',
                                 tabindex: '-1'
