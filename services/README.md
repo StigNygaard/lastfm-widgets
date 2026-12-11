@@ -2,19 +2,18 @@
 
 Running the Last.fm widget purely client-side means exposing your Last.fm API key to the public. A backend proxy sits between the frontend widget and Last.fm's Audioscrobbler API to avoid that, along with a few other practical problems.
 
-⚠️ ***Notice this:***
-1) There's a [new Last.fm policy from December 1st 2026](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030): You now need an API-key from a Last.fm [_PRO-account_](https://www.last.fm/pro/benefits) to get your scrobbles!
-2) I'm in the process of restructuring and hopefully also simplifying this page a bit. But I think all needed information is here.
+⚠️ ***Notice:***
+There's a [new Last.fm policy from December 1st 2026](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030): You now need an API-key from a Last.fm [_PRO-account_](https://www.last.fm/pro/benefits) to get your scrobbles. As a consequence of this, I expect to soon implement some changes to how both widget and the proxy-API works.
 
-## Why a proxy is strongly recommended
+## Advantages of a Proxy
 
-1. **API key isolation** — the key lives only in server/edge environment variables and is never sent to the client.
-2. **CORS handling** — Last.fm's API does not return permissive CORS headers by default. The proxy injects `Access-Control-Allow-Origin` based on a configurable hostname whitelist.
-3. **Caching and throttling** — Last.fm's API has intermittent downtime and aggressive rate limiting. The proxy caches the last successful response and serves it (stale-while-revalidate) when upstream requests fail. A hibernate mode also pauses outgoing requests entirely after a rate-limit response, to avoid getting the API key banned.
+1. **API key isolation** — Key lives only in server/edge environment variables and is never sent to the client.
+2. **CORS handling** — This proxy can inject `Access-Control-Allow-Origin` headers based on a configurable hostname whitelist.
+3. **Caching and throttling** — Last.fm's API has intermittent downtime and maybe rate limiting. The proxy caches the last successful response and serves it (stale-while-revalidate) when upstream requests fail. A hibernate mode also pauses outgoing requests entirely after a rate-limit response, to avoid getting the API key banned.
 
 There are two proxy-API implementations in this repository, functionally identical: A Deno version and a Cloudflare Workers (Node.js) version. The latter is kindly contributed to this project by [burnblazter](https://github.com/burnblazter).
 
-Bellow follows suggestions and instructions to host this project (including the proxy-API to serve your widget):
+Bellow follows suggestions and instructions to host a proxy from this project...
 
 1. Deno proxy-API
    
@@ -32,11 +31,22 @@ Bellow follows suggestions and instructions to host this project (including the 
 
 ## 1. Deno proxy-API
 
-Originally the _Deno proxy-API_ (and demo-site) was made with hosting on _Deno Deploy_ in mind. With the [latest news about Deno and Deno Deploy](https://deno.com/blog/cloudflare), _Deno Deploy_ is however no longer a long-time solution. But the _Deno runtime_ is _open source_, so even if the original team abandons the runtime in October 2027, I expect the runtime will [continue to live on in some form](https://github.com/denoland/deno/issues/37030 "The Deno runtime will continue to live on in some form"). Maybe only with a small team of volunteers maintaining it, but if we are lucky a larger investor or interessent sees a reason to invest in further development of the runtime. I love Deno for its simple tooling/setup, security by default design and the commitment to align with webstandards whenever possible, so I have no plan to panic and stop using Deno. But _Deno Deploy_ is expected to shut down some time in Spring 2027 (April 2027?), so better look at alternatives...
+Originally the _Deno proxy-API_ (and demo-site) was made with hosting on _Deno Deploy_ in mind. With the [latest news about Deno and Deno Deploy](https://deno.com/blog/cloudflare), _Deno Deploy_ is however no longer a long-time solution. But the _Deno runtime_ is _open source_, so even if the original team abandons the runtime in October 2027, I expect the runtime will [continue to live on in some form](https://github.com/denoland/deno/issues/37030 "The Deno runtime will continue to live on in some form"). Maybe only with a small team of volunteers maintaining it, but if we are lucky a larger stakeholder sees a reason to invest in further development of the runtime. I love Deno for its simple tooling/setup, security by default design and the commitment to align with webstandards whenever possible, so I have no plan to panic and stop using Deno. But _Deno Deploy_ is expected to shut down some time in Spring 2027 (April 2027?), so better look at alternatives...
 
-The Deno proxy-API implementation is located in `proxy-api.ts`. It is either using _Deno KV_ (A Key-Value storage) for caching, or simply holding data in-memory. A persistent KV is preferred for apps running in short living processes, like on Deno Deploy (Deno KV is still considered an 'in development' technology, but it has existed for a while and seems reliable – at least for non-critical use). But for long-living processes on for example Velixir and Koyeb, "in-memory" caching is the practical choice.
+The Deno proxy-API implementation is located in `proxy-api.ts`. It is either using _Deno KV_ (A Key-Value storage) for caching, or simply holding data in-memory. A persistent KV is preferred for apps running in short living processes, like on Deno Deploy. But for long-living processes on for example Velixir and Koyeb, "in-memory" caching is the practical choice.
 
 When it has been set up, the proxy-service is served from `/proxy-api` on the deployed site. Set the `backend` attribute on your widget to point to this address. There's no need to set attributes `user`, `apikey` or `tracks` on the widget, those values are controlled from the backend/proxy only.
+
+The following environment variables can be set to configure a deployment of this project (including the Proxy-API). They are all relevant for deploying the complete Deno project, but only the audioscrobbler variables are relevant if you deploy the Cloudflare Workers proxy.
+
+| Variable | Required | Description                                                                                                                                                                                                                                      |
+| --- | --- |--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `audioscrobbler_apikey` | Yes | Your Last.fm API key. Get one [here](https://www.last.fm/api/account/create).                                                                                                                                                                    |
+| `audioscrobbler_user` | No | Username to fetch scrobbles for. Defaults to `rockland` if unset.                                                                                                                                                                                |
+| `audioscrobbler_trackslimit` | No | Number of recent tracks to fetch per request. Using the Last.fm default (50) if unset.                                                                                                                                                 |
+| `audioscrobbler_cors_allow_hostnames` | No | Semicolon-separated list of allowed origins (e.g. `example.com;localhost`). If unset, no CORS headers are injected.                                                                                                                              |
+| `proxy_use` | No | If set to `mem`, the *in-memory* proxy-cache is used. If unset, *Deno KV* proxy-cache is used.                                                                                                               |
+| `webpage_show` | No | If set to `demo`, the demo-page is shown on the deployed site. If unset, a "promotion page" pointing to [the *official* demo site/page](https://lastfm-widgets.com/) is shown. To avoid confusion about where the official demo-page for the widget is located, I appreciate if you for public deployments, only enable demo-page _temporarily_ for test and verification. |
 
 ### a) On Deno Deploy ("deprecated")
 
@@ -50,16 +60,7 @@ Setup steps:
 2. Create a new project on [Deno Deploy](https://deno.com/deploy) linked to your repository.
 3. Set the entrypoint to `main.ts`.
 4. Go to "Databases" configuration for the created Deno Deploy project and attach a Deno KV database to the project.
-5. Set the needed environment variables in the Deno Deploy project settings:
-
-| Variable | Required | Description                                                                                                                                                                                                                                      |
-| --- | --- |--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `audioscrobbler_apikey` | Yes | Your Last.fm API key. Get one [here](https://www.last.fm/api/account/create).                                                                                                                                                                    |
-| `audioscrobbler_user` | No | Username to fetch scrobbles for. Defaults to `rockland` if unset.                                                                                                                                                                                |
-| `audioscrobbler_trackslimit` | No | Number of recent tracks to fetch per request. Using the Last.fm default (50) if unset.                                                                                                                                                 |
-| `audioscrobbler_cors_allow_hostnames` | No | Semicolon-separated list of allowed origins (e.g. `example.com;localhost`). If unset, no CORS headers are injected.                                                                                                                              |
-| `proxy_use` | No | If set to `mem`, the *in-memory* proxy-cache is used. If unset, *Deno KV* proxy-cache is used.                                                                                                               |
-| `webpage_show` | No | If set to `demo`, the demo-page is shown on the deployed site. If unset, a "promotion page" pointing to [the *official* demo site/page](https://lastfm-widgets.com/) is shown. To avoid confusion about where the official demo-page for the widget is located, I appreciate if you for public deployments, only enable demo-page _temporarily_ for test and verification. |
+5. Set the needed environment variables in the Deno Deploy project settings.
 
 Actually, the proxy in "KV-mode" uses a "two-level cache" implementation. KV is the "primary cache", but in-memory cache is also used for a non-persistent - possibly _very_ short-living - "first-level cache".
 
@@ -85,11 +86,11 @@ You do ___NOT__ need_ to create your own fork/clone of this project on GitHub. I
    and you probably also want to - at least temporary - add `webpage_show=demo` to easily be able to verify a successful deployment.
 4. Create the app
 
-With this setup, deploying is triggered _as-needed_ from the "Deploys"-tab on your Velixir project's Dashboard ("Deploy latest commit" button). But if you have created your own fork/clone on GitHub, setting up "auto-deploy" on new commits is also an option: https://velixir.net/blog/push-to-deploy-from-github-with-pr-previews.
+With this setup, deploying is triggered _as-needed_ from the "Deploys"-tab on your Velixir project's Dashboard ("Deploy latest commit" button). But if you have created your own fork/clone on GitHub, setting up "auto-deploy" on new commits is also [an option](https://velixir.net/blog/push-to-deploy-from-github-with-pr-previews).
 
-The trade-off for the free plan, is that app "sleeps" after a period (15 min?) of inactivity, and it takes a few seconds to wake up the proxy-API when it has been "sleeping" (The app does a "cold start" with empty cache). So initializing a widget that uses the proxy-API is sometimes a little slower. I _don't_ find it annoyingly slow, but upgrading to any of the paid plans will fix it.
+The trade-off for the free plan, is that app "sleeps" after a period (15 min?) of inactivity, and it takes a few seconds to wake up the proxy-API when it has been "sleeping". When starting after sleep, the app does a "cold start" with empty cache. That means initializing a widget that uses the proxy-API is sometimes a little slower. I _don't_ find it annoyingly slow, but upgrading to any of the paid plans will fix it.
 
-Would you like to use KV? The Deno runtime has built-in KV support, but on Velixir the runtime lives in the "app-container" that is re-created on restarts. So there's no advantage in using Deno's built-in KV support instead of the simple in-memory caching. You can however use a SQLite database on an attached [Volume](https://velixir.net/docs/volumes?via=g6xs4f89) or an external managed Deno KV database instead, if you want a persistent KV storage. You can tell the app which database to use for KV, by setting path in the environment-variable `proxy_kv_path`. You might however also need to update the read/write permissions of the "start" task in [deno.json](https://github.com/StigNygaard/lastfm-widgets/blob/main/deno.json) before it works - Or you can add a `velixir.json` to the project defining a "web" command that overrides the "start" task in `deno.json`. In a `velixir.json` file, you can even use environment variables ([See example from another Deno project](https://github.com/StigNygaard/feedbender/blob/main/velixir.json "A velixir.json file with a web command that gets location for read and write permissions from environment variables")).
+Would you like to use KV? The Deno runtime has built-in KV support, but on Velixir the runtime lives in the "app-container" that is re-created on restarts. So there's no advantage in using Deno's built-in KV support instead of the simple in-memory caching. You can however configure KV to use a SQLite database on an attached [Volume](https://velixir.net/docs/volumes?via=g6xs4f89) or use an external managed Deno KV database instead, if you want a persistent KV storage. You can tell the app which database to use for KV, by setting path in the environment-variable `proxy_kv_path`. You might however also need to update the read/write permissions of the "start" task in [deno.json](https://github.com/StigNygaard/lastfm-widgets/blob/main/deno.json) before it works - Or you can add a `velixir.json` to the project defining a "web" command that overrides the "start" task in `deno.json`. In a `velixir.json` file, you can even use environment variables ([See example from another Deno project](https://github.com/StigNygaard/feedbender/blob/main/velixir.json "A velixir.json file with a web command that gets location for read and write permissions from environment variables")).
 
 You can read more about [running Deno on Velixir](https://velixir.net/languages/deno?via=g6xs4f89)... And if you add code `g6xs4f89` when registering a payment card, you will get a little extra credit added to your first payment, if you decide to invest in a paid plan on Velixir.
 
