@@ -3,7 +3,7 @@
 Running the Last.fm widget purely client-side means exposing your Last.fm API key to the public. A backend proxy sits between the frontend widget and Last.fm's Audioscrobbler API to avoid that, along with a few other practical problems.
 
 ⚠️ ***Notice:***
-There's a [new Last.fm policy from December 1st 2026](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030): You now need an API-key from a Last.fm [_PRO-account_](https://www.last.fm/pro/benefits) to get your scrobbles. As a consequence of this, I expect to soon implement some changes to how both widget and the proxy-API works.
+There's a [new Last.fm policy from December 1st 2026](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030). You now need an API-key from a Last.fm [_PRO-account_](https://www.last.fm/pro/benefits) to read scrobbles. As a consequence of this, I have updated the current version of my Deno proxy-API implementation to support modes for multiple users. This is with purpose of serving a free caching/throttling API for every user of my widget. Multi-user mode is however not yet enabled in my running proxy-API (pending updates to widget and the demo-page). Nor is this documentation updated with the new functionality yet.
 
 ## Advantages of a Proxy
 
