@@ -1,3 +1,14 @@
+/**********************************************************************/
+/*                                                                    */
+/*       * Proxy/cache implementation for Cloudflare Workers *        */
+/*                                                                    */
+/*   A "personal" (single username) proxy-api as Cloudflare Workers.  */
+/*   Contributed to the lastfm-widgets project by burnblazter.        */
+/*   Very similar functionality to the Deno proxy-api, but doesn't    */
+/*   support the "multiuser" or "open" mode of the Deno version.      */
+/*                                                                    */
+/**********************************************************************/
+
 export interface Env {
     audioscrobbler_apikey: string;
     audioscrobbler_user?: string;

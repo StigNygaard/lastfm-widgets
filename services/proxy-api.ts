@@ -125,13 +125,13 @@ const Caching = function(kvCache?: Deno.Kv, keysHandlesBig: string[] = [], expir
 
 // A daily "cron" deleting oldest in-memory cache entries (for long running processes)
 Deno.cron('Daily in-memory cache cleanup', '53 1 * * *', () => { // Daily UTC 01:53
-    console.log(`Running the daily in-memory cache cleanup. Before cleanup there are ${MemCache.size} items in cache...`);
+    const before = MemCache.size;
     for (let [key, val] of MemCache)
         if (Date.now() - val.time > 5 * msOneDay) {
             MemCache.delete(key)
-            console.log(`In-memory cache item with key "${key}" was deleted.`)
+            // console.log(`In-memory cache item with key "${key}" was deleted.`)
         }
-    console.log(`Daily in-memory cache cleanup DONE. After cleanup there are ${MemCache.size} items in cache.`);
+    console.log(` *** ${nowStamp()} - 🧹 The daily in-memory cache cleanup ran. ${before - MemCache.size} items was deleted. Now ${MemCache.size} items in cache...`);
 });
 
 export async function serve(
@@ -166,7 +166,7 @@ export async function serve(
     if (!['user.getrecenttracks', 'user.getinfo'].includes(method)) {
         return methodError(method, respHeaders);
     }
-    let user = validatedUsername(searchParams.get('user') ?? '') || validatedUsername(userScope);
+    let user = validatedUsername(searchParams.get('user') ?? '') || validatedUsername(userScope) || fallbackUser;
     if (!user || !(userScope === '*' || userScope.split(/\s*;\s*/).includes(user))) {
         console.log('method', method);
         console.log('userScope', userScope);

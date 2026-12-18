@@ -37,7 +37,7 @@ The Deno proxy-API implementation is located in `proxy-api.ts`. It is either usi
 
 When it has been set up, the proxy-service is served from `/proxy-api` on the deployed site. Set the `backend` attribute on your widget to point to this address. There's no need to set attributes `user`, `apikey` or `tracks` on the widget, those values are controlled from the backend/proxy only.
 
-The following environment variables can be set to configure a deployment of this project (including the Proxy-API). They are all relevant for deploying the complete Deno project, but only the audioscrobbler variables are relevant if you deploy the Cloudflare Workers proxy.
+The following environment variables can be set to configure a deployment of this project, including the Proxy-API.
 
 | Variable | Required | Description                                                                                                                                                                                                                                      |
 | --- | --- |--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
