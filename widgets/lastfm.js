@@ -74,6 +74,15 @@ function caseInsensitiveIdenticalStrings(str1, str2) {
 }
 
 /**
+ * Encoding the way of Last.fm (So URLs for albums with an actual '+' in the title also works)
+ * @param str
+ * @returns {string}
+ */
+function lastfmEncodeURIComponent(str) {
+    return encodeURIComponent(str.replaceAll('+', '%2B')).replaceAll('%20', '+');
+}
+
+/**
  * A "fetcher" that works similarly for "real" (json) endpoints and for
  * "endpoints" implemented as a "jsonp script" to avoid CORS issues.
  *
@@ -729,7 +738,7 @@ class Tracks extends HTMLElement {
     }
     #adjustDimensionsDebounced = debounce(this.#adjustDimensions, 300);
 
-     /**
+    /**
      * Engine for "pre-processing" received scrobbles data. Making album-lines etc.
      */
     #scrobblesProcessor = (function () {
@@ -794,15 +803,6 @@ class Tracks extends HTMLElement {
             s = s.trim().replaceAll(/^the\s/gui, '').replaceAll(/,\sthe$/gui, '').replace(' & ', ' and ').trim();
             sub = sub.trim().replaceAll(/^the\s/gui, '').replaceAll(/,\sthe$/gui, '').replace(' & ', ' and ').trim();
             return (s.toLocaleUpperCase().includes(sub.toLocaleUpperCase()));
-        }
-
-        /**
-         * Encoding the way of Last.fm (So URLs for albums with an actual '+' in the title also works)
-         * @param str
-         * @returns {string}
-         */
-        function lastfmEncodeURIComponent(str) {
-            return encodeURIComponent(str.replaceAll('+', '%2B')).replaceAll('%20', '+');
         }
 
         function splitAlbumTitle(title) {
