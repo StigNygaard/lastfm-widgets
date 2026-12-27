@@ -23,8 +23,8 @@ import * as kvBlobTool from "@kitsonk/kv-toolbox/blob";
 /*                                                                             */
 /*******************************************************************************/
 
-const proxyStart = new Date();
-const MaxMemCache = 2000; // 2000 items in cache => 500 users with max playlist length => approx. 50MB memory used?
+const proxyStart = Temporal.Now.instant();
+const MaxMemCache = 2000; // 2000 items in cache => 500 users with max playlist length (200 scrobbles) => approx. 50MB memory used?
 const fallbackUser = 'rockland'; // If no user is specified, use this as fallback last.fm username
 const keyNamespace = 'lfmw'; // "Namespace" used for KV cache keys (and for future Valkey/Redis ditto?)
 const apikey = Deno.env.get('audioscrobbler_apikey'); // The default used API-key
@@ -127,7 +127,7 @@ const Caching = function(kvCache?: Deno.Kv, keysHandlesBig: string[] = [], expir
 Deno.cron('Daily in-memory cache cleanup', '53 1 * * *', () => { // Daily UTC 01:53
     const before = MemCache.size;
     for (let [key, val] of MemCache)
-        if (Date.now() - val.time > 5 * msOneDay) {
+        if (Date.now() - val.time > 2 * msOneDay) { // TODO: 5 days?
             MemCache.delete(key)
             // console.log(`In-memory cache item with key "${key}" was deleted.`)
         }
@@ -145,6 +145,8 @@ export async function serve(
     const cache = Caching(kvCache, lastSegmentOfKeysWithBigValues);
 
     const origin = reqHeaders.get('Origin');
+    const xForwardedFor = reqHeaders.get('X-Forwarded-For')?.substring(0,255).trim(); // TODO: verify that it is ip-adresses?
+    const xForwardedForNote = xForwardedFor ? ` (${xForwardedFor}) ` : ' ';
     const respHeaders = new Headers({ 'Content-Type': 'application/json' });
     if (origin && allowedForCors(origin)) {
         if (corsAllowHostnames.includes('*')) {
@@ -161,7 +163,7 @@ export async function serve(
     // Ignore all incoming parameters but 'method' (and eventually 'user'). Using fixed values for the rest...
     const method = (searchParams.get('method') ?? '').trim().toLowerCase();
     if (method === 'proxy.inspect') {
-        return proxyInspect(respHeaders);
+        return await proxyInspect(respHeaders);
     }
     if (!['user.getrecenttracks', 'user.getinfo'].includes(method)) {
         return methodError(method, respHeaders);
@@ -198,7 +200,7 @@ export async function serve(
             referer: reqHeaders.get('Referer') ?? '',
             ...remoteAddr(info)
         };
-        console.log(`[${fetchSuccessCount}/${fetchErrorCount}] proxy: `, logData);
+        console.log(`[${fetchSuccessCount}/${fetchErrorCount}]${xForwardedForNote}proxy: \n`, logData);
     }
     const nextTimeString = await cache.get(`${cacheKeyBase(user, method)}-NextTime`);
     const nextTime = Number.parseInt(nextTimeString || '0', 10);
@@ -359,10 +361,11 @@ export async function serve(
         };
     }
 
-    function listMemCache(items) {
+    function listMemCache(itemCount) {
         // PS: I could make an always "iterate-sorted" map: https://tsmx.net/javascript-map-sorted-for-loop/ ?
         const all = MemCache.entries().toArray().sort((a, b) => a[0].localeCompare(b[0]));
-        all.slice(0,items).forEach(
+        const logItems = itemCount < 0 ? all.slice(itemCount) : all.slice(0,itemCount);
+        logItems.forEach( // The *last* itemCount items
             ([key, val]) => {
                 console.log(`Key: ${key}, Time: ${dateInYyyyMmDdHhMmSs(new Date(val.time))}, Size: ${val.value?.length}`);
             }
@@ -372,19 +375,14 @@ export async function serve(
 
     async function proxyInspect(headers: Headers) {
         console.log('** PROXY INSPECT **');
-
-        console.log('Proxy start:', proxyStart.toISOString());
-        console.log('cachetype:', cachetype);
-        console.log('userScope:', userScope);
-        console.log('fetchSuccessCount:', fetchSuccessCount);
-        console.log('fetchErrorCount:', fetchErrorCount);
-
-        console.log(' * In-memory cache - first 20 *');
-        listMemCache(20); // Don't do this if very big MemCache?
+        console.log(' * In-memory cache - last 20 *');
+        listMemCache(-20); // Don't do this if very big MemCache?
         console.log(`=> In-memory cache size: ${MemCache.size} items`);
 
         const inspected = {
-            proxyStart: proxyStart.toISOString(),
+            denoVersion: `${Deno.version.deno} (${navigator.userAgent.toLowerCase()})`,
+            proxyStart: proxyStart,
+            uptime: proxyStart.until(Temporal.Now.instant()).round({smallestUnit: "seconds", largestUnit: "days"}).toLocaleString(),
             cacheType: cachetype,
             userScope: userScope,
             fetchSuccessCount: fetchSuccessCount,
@@ -417,9 +415,7 @@ export async function serve(
         };
     }
 
-
-
-}
+} // serve
 
 function keep(obj?: Record<string, unknown>, ...keepProps: string[]){
     if (obj) Object.keys(obj).forEach(key => {
