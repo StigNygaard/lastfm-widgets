@@ -1,6 +1,6 @@
 /**
  *    Tracks, a Last-fm scrobbles widget.
- *    Except when in "demo"-mode, widget is able to show a continuously updated tracklist.
+ *    Widget is able to show a regularly updated tracklist
  *
  *    Stig Nygaard, 2024.
  *    https://github.com/StigNygaard/lastfm-widgets
@@ -69,6 +69,19 @@ function create(tagName, attributes = {}, ...content) {
 // https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator/Collator#sensitivity
 const RelaxedComparator = new Intl.Collator(undefined, { sensitivity: 'base' });
 
+/**
+ * Creates a new URL object - or returns undefined instead of throwing an error
+ * @param {string} url
+ * @param {string} [base]
+ * @returns {URL | undefined}
+ */
+function newURL(url, base) {
+    try {
+        return new URL(url, base);
+    } catch (e) {
+        console.error(e);
+    }
+}
 function caseInsensitiveIdenticalStrings(str1, str2) {
     return RelaxedComparator.compare(str1, str2) === 0;
 }
@@ -138,7 +151,7 @@ const fetcher = (function () {
             .then(function (response) {
                 if (/* response.ok && */ response.headers.get('content-type')?.includes('application/json')) {
                     if (!response.ok) {
-                        console.error(`Response status from [${uri}] was NOT ok: ${response.status} "${response.statusText}" \n- But it still looks like there's a json response, tries to handle that...`);
+                        console.warn(`Response status from [${uri}] was NOT ok: ${response.status} "${response.statusText}" \n- But it still looks like there's a json response, tries to handle that...`);
                     }
                     return response.json();
                 }
@@ -208,20 +221,34 @@ function debounce(func, delay) {
 
 class Tracks extends HTMLElement {
 
-    get #demoKey() {
-        return 'de77ae918371692f6765c4bfa85c5f11'; // api-key to use for "demo-mode" only
+    get #defaultAPI() {
+        return 'https://lastfm-widgets.com/proxy-api';
+        // return 'http://localhost:8000/proxy-api';
     }
-    get #apiRoot() {
-        return '//ws.audioscrobbler.com/2.0';
+    get #directAPI() {
+        return 'https://ws.audioscrobbler.com/2.0';
+    }
+    #apiDefaultURL() {
+        return newURL( this.#defaultAPI );
+    }
+    #apiDirectURL() {
+        return newURL( this.#directAPI );
     }
 
+    /* apikey attribute */
     #apikey = null;
+    /* user attribute */
     #user = null;
+    /* backend attribute */
     #backend = null;
+    /* tracks attribute (default 50) */
     #tracks = 50;
-    #interval = 60;
-    #updateLimit = 1; // 1 in demo-mode (initial only). 0 default in basic and backend-mode (unlimited/"forever")
-    #widgetMode = 'demo'; // backend, basic or demo
+    /* interval attribute (default 35) */
+    #interval = 35;
+    /* updates attribute (default 0 = "forever") */
+    #updateLimit = 0; // 0 (unlimited/"forever") | 1 (initial only) | n (any number n refreshes)
+    /* widget mode: default | direct | personal */
+    #widgetMode = 'default';
     get state() {
         return {
             apikey: this.#apikey,
@@ -236,9 +263,9 @@ class Tracks extends HTMLElement {
 
     #initiated = false;
     #userAgent = navigator.userAgent.toLowerCase();
-    #ref = `${new URL(document.URL).hostname};${this.#userAgent}`.substring(0,250);
+    #ref = `${newURL(document.URL)?.hostname};${this.#userAgent}`.substring(0,250);
     #okUserAgent = this.#notBot(this.#userAgent);
-    #prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    #prefersReducedMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     #fetcher = fetcher.json;
     #resizeObserver = new ResizeObserver(entries => {
@@ -285,20 +312,14 @@ class Tracks extends HTMLElement {
             updates=${this.getAttribute('updates')}, interval=${this.getAttribute('interval')}.`
         );
 
-        const newWidgetMode = this.#getWidgetMode(); // demo | basic | backend
+        const newWidgetMode = this.#getWidgetMode(); // default | direct | personal
         const widgetModeChanged = this.#widgetMode !== newWidgetMode;
-        this.#widgetMode = newWidgetMode; // demo | basic | backend
+        this.#widgetMode = newWidgetMode; // default | direct | personal
 
         LOG && console.log(`Widget mode "${this.#widgetMode}" - Attribute ${attrName} changing from ${oldVal} to ${newVal}...`);
 
-        this.#backend = this.getAttribute('backend')?.trim() || null;
-
-        const potential_apikey = this.getAttribute('apikey')?.trim() ?? '';
-        if (potential_apikey.length && potential_apikey !== this.#demoKey) {
-            this.#apikey = potential_apikey;
-        } else {
-            this.#apikey = null;
-        }
+        this.#backend = this.getAttribute('backend')?.trim();
+        this.#apikey = this.getAttribute('apikey')?.trim();
 
         let newUser = this.getAttribute('user')?.trim();
         if (!newUser?.length) newUser = null;
@@ -313,44 +334,34 @@ class Tracks extends HTMLElement {
         }
 
         const potential_updates = Math.abs(Number.parseInt(this.getAttribute('updates'), 10));
-        if (this.#widgetMode === 'demo') {
-            this.#updateLimit = 1;
-        } else { // 'basic' or 'backend' mode
-            if (potential_updates) {
-                this.#updateLimit = Math.max(0, potential_updates);
-            } else { // null, NaN or 0
-                this.#updateLimit = 0;
-            }
+        if (potential_updates) {
+            this.#updateLimit = Math.max(0, potential_updates);
+        } else { // null, NaN or 0
+            this.#updateLimit = 0;
         }
 
         const potential_interval = Math.abs(Number.parseInt(this.getAttribute('interval'), 10)); // number | NaN
-        if (this.#widgetMode === 'demo') {
-            // Actually not relevant, because currently we don't allow refresh in demo mode
+        if (this.#widgetMode === 'default') {
+            // 35s or above
             if (potential_interval) {
-                this.#interval = Math.max(potential_interval, 90);
+                this.#interval = Math.max(potential_interval, 35);
             } else { // null, NaN or 0
-                this.#interval = 120;
+                this.#interval = 35;
             }
-        } else if (this.#widgetMode === 'basic') {
+        } else { // 'direct' or 'personal' mode
             if (potential_interval) {
-                this.#interval = Math.max(potential_interval, 30);
+                this.#interval = Math.max(potential_interval, 15);
             } else { // null, NaN or 0
-                this.#interval = 60;
-            }
-        } else { // 'backend' mode
-            if (potential_interval) {
-                this.#interval = Math.max(potential_interval, 10);
-            } else { // null, NaN or 0
-                this.#interval = 60;
+                this.#interval = 35;
             }
         }
 
         const dataValid = () => {
-            if (this.#widgetMode === 'demo') {
-                return !!this.#user?.length;
-            } else if (this.#widgetMode === 'basic') {
-                return !!(this.#user?.length && this.#apikey?.length);
-            } else if (this.#widgetMode === 'backend') {
+            if (this.#widgetMode === 'default') {
+                return true // No parameters required (there's a default user in default backend)
+            } else if (this.#widgetMode === 'direct') {
+                return !!this.#backend?.length && !!this.#user?.length && !!this.#apikey?.length;
+            } else if (this.#widgetMode === 'personal') {
                 return !!this.#backend?.length;
             }
             LOG && console.warn(`Data is not valid! ${this.#user}/${this.#apikey}/${this.#widgetMode}`);
@@ -386,21 +397,19 @@ class Tracks extends HTMLElement {
     }
 
     #getWidgetMode() {
-        const backend = this.getAttribute('backend')?.trim() ?? '';
-        const apikey = this.getAttribute('apikey')?.trim() ?? '';
-        if (apikey === this.#demoKey) {
-            console.error('You cannot use that apikey for Basic or Backend-supported mode.');
-        } else {
-            if (backend.length) {
-                if (backend.includes(this.#apiRoot)) {
-                    console.error(`You cannot use last.fm's own audioscrobbler-api as the backend in 'Backend-supported' mode.`);
-                } else {
-                    return 'backend';
-                }
+        const backendURL = newURL(this.#backend, this.baseURI);
+        if (this.#backend && !('.' + backendURL.hostname.toLowerCase()).endsWith('.' + this.#apiDefaultURL().hostname)) {
+            if (('.' + backendURL.hostname.toLowerCase()).endsWith('.' + this.#apiDirectURL().hostname)) {
+                // Direct mode (direct to last.fm)
+                return 'direct';
+            } else {
+                // Personal mode (custom backend)
+                return 'personal';
             }
-            if (apikey.length) return 'basic';
+        } else {
+            // Default mode (lastfm-widget.com/proxy-api)
+            return 'default';
         }
-        return 'demo';
     }
 
     #notBot(ua) {
@@ -477,25 +486,29 @@ class Tracks extends HTMLElement {
                 method: 'user.getinfo',
                 format: 'json'
             };
-            const url = it.#widgetMode === 'backend'
-                ? new URL(it.#backend, it.baseURI)
-                : new URL(`https:${it.#apiRoot}`);
+            let url;
+            if (it.#widgetMode === 'personal') {
+                url = newURL(it.#backend, it.baseURI);
+            } else if (it.#widgetMode === 'direct') {
+                url = it.#apiDirectURL();
+            }
+            if (!url) { // default API
+                url = it.#apiDefaultURL();
+            }
             for (const param in fixedParams) {
                 url.searchParams.append(param, fixedParams[param]);
             }
-            if (it.#widgetMode === 'demo') {
-                url.searchParams.append('api_key', it.#demoKey);
-            } else if (it.#apikey) {
+            if (it.#apikey?.length) {
                 url.searchParams.append('api_key', it.#apikey);
             }
             if (it.#user?.length) {
                 url.searchParams.append('user', it.#user);
             }
-            if (it.#widgetMode === 'backend') {
+            if (it.#widgetMode === 'default') {
                 url.searchParams.append('ref', it.#ref)
             }
 
-            if (it.#okUserAgent || (it.#widgetMode === 'backend' && it.hasAttribute('allowbots'))) {
+            if (it.#okUserAgent || it.hasAttribute('allowbots')) {
                 LOG && console.log(`Getting Profile with: ${url.href} ...`);
                 if (fetcher.isRunning(url.href)) {
                     console.warn(`Skipping Profile with ${url.href} because already running...`);
@@ -596,25 +609,29 @@ class Tracks extends HTMLElement {
                 //  https://caniuse.com/intersectionobserver
             }
 
-            const url = it.#widgetMode === 'backend'
-                ? new URL(it.#backend, it.baseURI)
-                : new URL(`https:${it.#apiRoot}`);
+            let url;
+            if (it.#widgetMode === 'personal') {
+                url = newURL(it.#backend, it.baseURI);
+            } else if (it.#widgetMode === 'direct') {
+                url = it.#apiDirectURL();
+            }
+            if (!url) { // default API
+                url = it.#apiDefaultURL();
+            }
             clearTimeout(timer);
             for (const param in fixedParams) {
                 url.searchParams.append(param, fixedParams[param]);
             }
-            if (it.#widgetMode === 'demo') {
-                url.searchParams.append('api_key', it.#demoKey);
-            } else if (it.#apikey) {
+            if (it.#apikey) {
                 url.searchParams.append('api_key', it.#apikey);
             }
             if (it.#user?.length) url.searchParams.append('user', it.#user);
             url.searchParams.append('limit', it.#tracks);
-            if (it.#widgetMode === 'backend') {
+            if (it.#widgetMode === 'default') {
                 url.searchParams.append('ref', it.#ref)
             }
 
-            if (it.#okUserAgent || (it.#widgetMode === 'backend' && it.hasAttribute('allowbots'))) {
+            if (it.#okUserAgent || it.hasAttribute('allowbots')) {
                 LOG && console.log(`[${updateCount + 1}] Getting Scrobbles with: ${url.href} ...`);
 
                 if (fetcher.isRunning(url.href)) {
@@ -647,7 +664,7 @@ class Tracks extends HTMLElement {
                             if (updateCount === 1) { // initial
                                 it.scrollTop = 0;
                             }
-                            if ((it.#widgetMode !== 'backend' && successiveErrors >= 3) || (successiveErrors >= 10)) {
+                            if (successiveErrors > 5) {
                                 updatesCanceled = true;
                                 console.warn(`Updates stopped in ${it.#widgetMode}-mode, because of ${successiveErrors} successive errors occurring.`);
                             }
