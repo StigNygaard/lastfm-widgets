@@ -361,11 +361,11 @@ export async function serve(
         };
     }
 
-    function listMemCache(itemCount) {
+    function listMemCache(slice) {
         // PS: I could make an always "iterate-sorted" map: https://tsmx.net/javascript-map-sorted-for-loop/ ?
         const all = MemCache.entries().toArray().sort((a, b) => a[0].localeCompare(b[0]));
-        const logItems = itemCount < 0 ? all.slice(itemCount) : all.slice(0,itemCount);
-        logItems.forEach( // The *last* itemCount items
+        const logItems = slice < 0 ? all.slice(slice) : all.slice(0,slice);
+        logItems.forEach(
             ([key, val]) => {
                 console.log(`Key: ${key}, Time: ${dateInYyyyMmDdHhMmSs(new Date(val.time))}, Size: ${val.value?.length}`);
             }
@@ -541,8 +541,12 @@ function padTwoDigits(num: number) {
     return num.toString().padStart(2, "0");
 }
 
+/**
+ * Takes a Date object as a parameter and returns the date formatted as 'YYYY-MM-DD hh:mm:ss'.
+ * @param date
+ * @param dateDivider
+ */
 function dateInYyyyMmDdHhMmSs(date: Date, dateDivider: string = "-") {
-    // The function takes a Date object as a parameter and formats the date as YYYY-MM-DD hh:mm:ss.
     return (
         [
             date.getFullYear(),

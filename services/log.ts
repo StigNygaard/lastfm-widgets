@@ -3,7 +3,7 @@ export function log(params: URLSearchParams, req: Request, info: Deno.ServeHandl
     const type = (params.get('type') ?? 'info').trim();
     if (req.body) {
         const logObj = {
-            date: new Date().toISOString(),
+            date: Temporal.Now.instant().toString(),
             userAgent: req.headers?.get('User-Agent') ?? '',
             origin: origin ?? '',
             referer: req.headers?.get('Referer') ?? '',
